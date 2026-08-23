@@ -157,6 +157,9 @@ h1,h2,h3,h4{margin:0; font-weight:640; letter-spacing:-.015em}
 :root[data-theme="dark"] .fab, :root:not([data-theme="light"]) .fab{color:#052A24}
 @media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .fab{color:#fff}}
 .fab:active{transform:scale(.94)}
+.avatar{background:var(--accent); color:#fff}
+:root[data-theme="dark"] .avatar, :root:not([data-theme="light"]) .avatar{color:#052A24}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .avatar{color:#fff}}
 
 /* ---------- sheet / modal ---------- */
 .scrim{position:fixed; inset:0; z-index:60; background:rgba(6,10,14,.45); backdrop-filter:blur(2px);
@@ -346,7 +349,8 @@ let S = null;   // state
 function emptyState(){
   return {
     v:3,
-    user:{name:'Zeynep', currency:'TRY', defaultMethod:'kredi', defaultCardId:null},
+    onboarded:false,
+    user:{name:'', currency:'TRY', defaultMethod:'nakit', defaultCardId:null},
     incomes:[], expenses:[], recurring:[], cards:[], accounts:[],
     plans:[], installments:[], budgets:[], cardPayments:[],
     merchantRules:{},   // "migros" -> {catId, sub}
@@ -363,6 +367,9 @@ const around = (n,p) => Math.round((n*(1+(rnd()-.5)*2*p))/5)*5;
 
 function seed(){
   const s = emptyState();
+  s.onboarded = true;
+  s.user.name = 'Demo';
+  s.user.defaultMethod = 'kredi';
   const cGar = {id:'card_gar', bank:'Garanti BBVA', name:'Bonus', limit:60000, statementDay:15, payDay:25, color:'#0B7E5F', paidUntil:'2026-07-25'};
   const cYkb = {id:'card_ykb', bank:'Yapı Kredi',   name:'World',  limit:40000, statementDay:20, payDay:30, color:'#1D4E89', paidUntil:'2026-07-30'};
   s.cards=[cGar,cYkb];
@@ -488,7 +495,14 @@ function load(){
   try{ const raw=localStorage.getItem(KEY); if(raw){ const o=JSON.parse(raw); if(o&&o.v===3) return o; } }catch(e){}
   return null;
 }
-function resetData(){ S=seed(); syncRecurring(); save(); render(); toast('Örnek veriler geri yüklendi'); }
+function resetData(){ S=seed(); syncRecurring(); save(); U.tab='home'; U.month=ym(TODAY); render(); toast('Örnek veriler geri yüklendi'); }
+
+/* her şeyi sil, kurulum sihirbazına dön */
+function clearData(){
+  const name=S.user.name;
+  S=emptyState(); S.user.name=name;
+  save(); U.tab='home'; U.month=ym(TODAY); render();
+}
 
 /* düzenli giderleri gerçekleşmiş işleme çevir (geçmiş + bugüne kadar) */
 function syncRecurring(){
@@ -1114,12 +1128,12 @@ function sheet(title, buildFn, opts={}){
 function closeSheet(){ $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); }
 $('#sheetX').onclick=closeSheet; $('#scrim').onclick=closeSheet;
 
-function confirmSheet(title, msg, onYes){
+function confirmSheet(title, msg, onYes, yesLabel){
   sheet(title, b=>{
     b.appendChild(el('p','',`<span style="color:var(--ink2)">${esc(msg)}</span>`));
     const r=el('div','btnrow');
     const no=el('button','btn ghost','Vazgeç'); no.onclick=closeSheet;
-    const yes=el('button','btn danger','Sil'); yes.onclick=()=>{ closeSheet(); onYes(); };
+    const yes=el('button','btn danger',yesLabel||'Sil'); yes.onclick=()=>{ closeSheet(); onYes(); };
     r.appendChild(no); r.appendChild(yes); b.appendChild(r);
   });
 }
@@ -1137,7 +1151,7 @@ function topbar(withMonth=true){
       const b=el('button','chip a','Bugüne dön'); b.style.marginLeft='6px';
       b.onclick=()=>{U.month=ym(TODAY); render();}; t.appendChild(b);
     }
-  } else t.appendChild(el('h1','',esc(S.user.name)+' · Profil'));
+  } else t.appendChild(el('h1','', S.user.name ? esc(S.user.name)+' · Profil' : 'Profil'));
   t.appendChild(el('div','spacer'));
   const th=el('button','iconbtn', document.documentElement.dataset.theme==='dark'?'☀':'☾');
   th.onclick=()=>{ const cur=document.documentElement.dataset.theme;
@@ -1180,6 +1194,34 @@ function screenHome(root){
     bn.querySelector('div').appendChild(act);
     root.appendChild(bn);
   });
+
+  /* --- yeni kullanıcı rehberi --- */
+  const manualCount = S.expenses.filter(e=>!e.recurringId).length;
+  if(manualCount < 3){
+    const gs=el('div','card pad'); gs.style.marginBottom='12px';
+    gs.innerHTML=`<div style="font-weight:660;font-size:16px">Başlayalım${S.user.name?', '+esc(S.user.name):''} 👋</div>
+      <p class="sub" style="margin:6px 0 0;line-height:1.5">
+      Harcama eklemenin en hızlı yolu chatbox: <b style="color:var(--ink2)">“migros 850”</b> ya da
+      <b style="color:var(--ink2)">“dün taksiye 400 tl”</b> yazman yeterli — tutarı, tarihi ve kategoriyi kendim çıkarırım.</p>`;
+    const acts=el('div','btnrow'); acts.style.marginTop='14px';
+    const a1=el('button','btn sm','Harcama ekle'); a1.onclick=()=>openAddSheet('chat');
+    const a2=el('button','btn ghost sm', S.cards.length?'Bütçe belirle':'Kart ekle');
+    a2.onclick=()=> S.cards.length ? (U.tab='budget', render()) : editCard(null);
+    acts.appendChild(a1); acts.appendChild(a2);
+    gs.appendChild(acts);
+    if(!S.incomes.length){
+      const w=el('button','sub'); w.style.cssText='display:block;margin-top:12px;color:var(--accent-ink);font-weight:600';
+      w.textContent='+ Önce gelirini ekle';
+      w.onclick=()=>editIncome(null);
+      gs.appendChild(w);
+    }
+    if(S.expenses.some(e=>e.recurringId)){
+      const n=el('div','sub'); n.style.cssText='margin-top:12px;padding-top:12px;border-top:1px solid var(--line2);line-height:1.5';
+      n.innerHTML='Tanımladığın sabit giderler bu ay için otomatik işlendi. Henüz ödemediğin bir kalem varsa İşlemler ekranından silebilirsin.';
+      gs.appendChild(n);
+    }
+    root.appendChild(gs);
+  }
 
   /* --- 6 özet kart --- */
   const g=el('div','stats');
@@ -2084,6 +2126,25 @@ function editBudget(b){
 function screenMe(root){
   root.appendChild(topbar(false));
 
+  /* profil kartı */
+  const pc=el('div','card pad'); pc.style.cursor='pointer';
+  const monthlyIncome=S.incomes.filter(i=>i.recurring).reduce((a,i)=>a+i.amount,0);
+  const bits=[];
+  if(monthlyIncome>0) bits.push(`Aylık gelir ${fmt(monthlyIncome)}`);
+  if(S.cards.length) bits.push(`${S.cards.length} kart`);
+  if(S.recurring.filter(r=>r.status==='active').length) bits.push(`${S.recurring.filter(r=>r.status==='active').length} düzenli gider`);
+  const initial=(S.user.name||'?').trim().charAt(0).toLocaleUpperCase('tr');
+  pc.innerHTML=`<div style="display:flex;align-items:center;gap:14px">
+    <div class="avatar" style="width:52px;height:52px;border-radius:999px;
+      display:grid;place-items:center;font-size:22px;font-weight:700;flex:none">${esc(initial)}</div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:18px;font-weight:660;letter-spacing:-.02em">${S.user.name?esc(S.user.name):'İsimsiz'}</div>
+      <div class="sub" style="margin-top:2px">${bits.length?bits.join(' · '):'Profilini tamamla'}</div>
+    </div>
+    <div style="color:var(--faint);font-size:18px">›</div></div>`;
+  pc.onclick=()=>editProfile();
+  root.appendChild(pc);
+
   /* gelirler */
   root.appendChild(secHead('Gelir kaynaklarım'));
   const ic=el('div','card');
@@ -2121,6 +2182,7 @@ function screenMe(root){
   });
   root.appendChild(cc);
   root.appendChild(addBtn('+ Kart ekle', ()=>editCard(null)));
+  if(S.cards.length) root.appendChild(addBtn('+ Devam eden taksit ekle (geçmişten devir)', ()=>addCarryInstallment()));
 
   /* düzenli giderler */
   root.appendChild(secHead('Düzenli giderler'));
@@ -2231,8 +2293,14 @@ function screenMe(root){
     }); };
   g.appendChild(ex); g.appendChild(im);
   dc2.appendChild(g);
-  const rs=el('button','btn danger sm','Örnek verilere sıfırla'); rs.style.marginTop='10px';
-  rs.onclick=()=>confirmSheet('Sıfırla','Tüm kayıtların silinip örnek veriler geri yüklenecek. Emin misin?', resetData);
+  const cl=el('button','btn danger sm','Tüm verileri sil ve sıfırdan başla'); cl.style.marginTop='10px';
+  cl.onclick=()=>confirmSheet('Sıfırdan başla',
+    'Bütün gelir, gider, kart ve bütçe kayıtların silinecek ve kurulum ekranına döneceksin. Bu işlem geri alınamaz.',
+    ()=>{ clearData(); toast('Her şey temizlendi'); });
+  dc2.appendChild(cl);
+  const rs=el('button','btn ghost sm','Örnek verileri yükle'); rs.style.marginTop='10px';
+  rs.onclick=()=>confirmSheet('Örnek veriler',
+    'Mevcut kayıtların silinip demo verileri yüklenecek. Uygulamayı denemek için kullanışlı.', resetData, 'Yükle');
   dc2.appendChild(rs);
   root.appendChild(dc2);
 
@@ -2244,6 +2312,89 @@ function screenMe(root){
 }
 
 function addBtn(label, fn){ const b=el('button','btn ghost sm',label); b.style.marginTop='10px'; b.onclick=fn; return b; }
+
+/* daha önce başlamış taksitli alışverişi sisteme aktar */
+function addCarryInstallment(){
+  sheet('Devam eden taksit', box=>{
+    box.appendChild(el('div','sub','Daha önce yaptığın taksitli bir alışverişi buraya girersen kalan taksitler doğru aylara dağıtılır ve kart borcuna eklenir. Geçmiş taksitler ödenmiş sayılır.'));
+    const wrapf=el('div'); wrapf.style.marginTop='14px';
+    const f=(l,i)=>{ const w=el('label','f'); w.innerHTML=`<span>${l}</span>`; w.appendChild(i); return w; };
+    const dsc=el('input','inp'); dsc.placeholder='Örn. Buzdolabı';
+    const cat=el('select','inp');
+    CATS.forEach(c=> cat.innerHTML+=`<option value="${c.id}" ${c.id==='alisveris'?'selected':''}>${c.icon} ${esc(c.name)}</option>`);
+    const sub=el('select','inp');
+    const fillSub=()=>{ const c=catOf(cat.value); sub.innerHTML=''; c.subs.forEach(s=>sub.innerHTML+=`<option>${esc(s)}</option>`); };
+    fillSub(); cat.onchange=fillSub;
+    const amt=el('input','inp'); amt.inputMode='decimal'; amt.placeholder='Örn. 2000';
+    const cnt=el('input','inp'); cnt.inputMode='numeric'; cnt.placeholder='12';
+    const pd=el('input','inp'); pd.inputMode='numeric'; pd.placeholder='3';
+    const card=el('select','inp');
+    S.cards.forEach(c=> card.innerHTML+=`<option value="${c.id}">${esc(c.bank)} · ${esc(c.name)}</option>`);
+    const info=el('div','sub'); info.style.marginTop='-4px';
+
+    wrapf.appendChild(f('Ne aldın?', dsc));
+    const g0=el('div','f2'); g0.appendChild(f('Kategori', cat)); g0.appendChild(f('Alt kategori', sub));
+    wrapf.appendChild(g0);
+    const g=el('div','f2'); g.appendChild(f('Aylık taksit (₺)', amt)); g.appendChild(f('Toplam taksit', cnt));
+    wrapf.appendChild(g);
+    wrapf.appendChild(f('Kaç taksiti ödendi?', pd));
+    wrapf.appendChild(info);
+    wrapf.appendChild(f('Kart', card));
+    box.appendChild(wrapf);
+
+    const calc=()=>{
+      const a=parseFloat(String(amt.value).replace(/\./g,'').replace(',','.'))||0;
+      const c=parseInt(cnt.value)||0, p=clamp(parseInt(pd.value)||0,0,c);
+      info.innerHTML = (a>0&&c>0)
+        ? `Toplam alışveriş <b style="color:var(--ink2)">${fmt(a*c)}</b> · kalan borç <b style="color:var(--warn)">${fmt(a*(c-p))}</b> · ${c-p} taksit`
+        : '';
+    };
+    [amt,cnt,pd].forEach(i=>i.oninput=calc);
+
+    const s=el('button','btn','Ekle');
+    s.onclick=()=>{
+      const a=parseFloat(String(amt.value).replace(/\./g,'').replace(',','.'))||0;
+      const c=parseInt(cnt.value)||0, p=clamp(parseInt(pd.value)||0,0,c);
+      if(a<=0||c<=0){ toast('Aylık taksit ve taksit sayısı gerekli'); return; }
+      if(p>=c){ toast('Tüm taksitler ödenmişse eklemene gerek yok'); return; }
+      const off = p>=1 ? -(p-1) : 1;
+      const d=new Date(); d.setMonth(d.getMonth()+off);
+      addExpense({amount:a*c, date:d2s(d), desc:dsc.value.trim()||'Taksitli alışveriş',
+        merchant:dsc.value.trim(), catId:cat.value, sub:sub.value, method:'kredi',
+        cardId:card.value, installments:c, source:'devir'});
+      closeSheet(); render(); toast(`${c-p} taksit devredildi ✓`);
+    };
+    box.appendChild(s);
+  });
+}
+
+function editProfile(){
+  sheet('Profil', b=>{
+    const nm=el('input','inp'); nm.value=S.user.name||''; nm.placeholder='Adın';
+    nm.setAttribute('autocapitalize','words');
+    const l=el('label','f'); l.innerHTML='<span>Adın</span>'; l.appendChild(nm);
+    b.appendChild(l);
+    b.appendChild(el('div','sub','Selamlamalarda ve profil ekranında görünür. Başka hiçbir yere gönderilmez.'));
+
+    const stats=[];
+    const mi=S.incomes.filter(i=>i.recurring).reduce((a,i)=>a+i.amount,0);
+    stats.push(['Düzenli aylık gelir', mi>0?fmt(mi):'—']);
+    stats.push(['Gelir kaynağı', S.incomes.length]);
+    stats.push(['Düzenli gider', S.recurring.filter(r=>r.status==='active').length]);
+    stats.push(['Kredi kartı', S.cards.length]);
+    stats.push(['Toplam işlem', S.expenses.length]);
+    const first=S.expenses.length? S.expenses[S.expenses.length-1].date : null;
+    if(first) stats.push(['İlk kayıt', fmtDateLong(first)]);
+    const box=el('div'); box.style.marginTop='6px';
+    box.appendChild(infoBlock(stats));
+    b.appendChild(box);
+
+    const s=el('button','btn','Kaydet');
+    s.onclick=()=>{ S.user.name=nm.value.trim(); save(); closeSheet(); render(); toast('Profil güncellendi ✓'); };
+    b.appendChild(s);
+    setTimeout(()=>nm.focus(),150);
+  });
+}
 
 function fieldSet(box, fields){
   const refs={};
@@ -2447,8 +2598,337 @@ function showCard(c){
   });
 }
 
+/* =======================================================================
+   7. KARŞILAMA & KURULUM SİHİRBAZI
+   Yeni kullanıcı örnek veriyle karşılaşmak zorunda kalmasın diye.
+   ======================================================================= */
+const LOGO=`<svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
+  <rect width="64" height="64" rx="15" fill="var(--accent)"/>
+  <rect x="9" y="24" width="4.5" height="16" rx="2.2" fill="#fff"/>
+  <path d="M13.5 30 C30 30 34 15 52 13 L52 22 C36 24 34 33 13.5 33 Z" fill="#fff" fill-opacity=".95"/>
+  <path d="M13.5 31 C30 31 34 30 52 29 L52 36 C36 36 32 34 13.5 34 Z" fill="#fff" fill-opacity=".72"/>
+  <path d="M13.5 32.5 C30 32.5 34 42 52 44 L52 50 C34 49 30 35.5 13.5 35.5 Z" fill="#fff" fill-opacity=".5"/>
+</svg>`;
+
+let W = null;   // sihirbaz durumu
+
+function screenWelcome(root){
+  const box=el('div');
+  box.style.cssText='min-height:78vh;display:flex;flex-direction:column;justify-content:center;padding:32px 4px 24px;max-width:440px;margin:0 auto';
+  const head=el('div');
+  head.innerHTML=`${LOGO}
+    <h1 style="font-size:30px;margin-top:18px;letter-spacing:-.035em">Akış</h1>
+    <p style="color:var(--muted);font-size:15px;margin:8px 0 0;line-height:1.5">
+      Gelirini, sabit giderlerini, kredi kartı harcamalarını ve taksitlerini tek yerde topla.
+      Ayın sonunda paranın nereye gittiğini gör.</p>`;
+  box.appendChild(head);
+
+  const list=el('div'); list.style.margin='26px 0 28px';
+  [['Bu ay ne kadar harcadım?','Gerçekleşen, planlanan ve taksitler ayrı ayrı'],
+   ['Param en çok nereye gitti?','Kategori bazlı para akışı diyagramı'],
+   ['Ayın kalanında ne bekliyor?','Yaklaşan ödemeler ve ay sonu tahmini']].forEach(([t,s],i)=>{
+    const r=el('div');
+    r.style.cssText='display:flex;gap:12px;align-items:flex-start;margin-bottom:16px';
+    r.innerHTML=`<div style="width:26px;height:26px;border-radius:999px;background:var(--accent-bg);color:var(--accent-ink);
+      display:grid;place-items:center;font-size:12px;font-weight:700;flex:none">${i+1}</div>
+      <div><div style="font-weight:600;font-size:14.5px">${t}</div>
+      <div style="color:var(--muted);font-size:13px;margin-top:2px">${s}</div></div>`;
+    list.appendChild(r);
+  });
+  box.appendChild(list);
+
+  const b1=el('button','btn','Kendi verimle başla');
+  b1.onclick=()=>{ W={step:1, name:'', inc:null, rec:[], card:null, inst:[]}; render(); };
+  const b2=el('button','btn ghost','Önce örnek verilerle gez');
+  b2.style.marginTop='10px';
+  b2.onclick=()=>{ S=seed(); syncRecurring(); save(); render(); toast('Örnek verilerle geziyorsun'); };
+  box.appendChild(b1); box.appendChild(b2);
+
+  const note=el('div','sub');
+  note.style.cssText='text-align:center;margin-top:18px;line-height:1.5';
+  note.innerHTML='Veriler yalnızca bu cihazda saklanır. Hesap açman, giriş yapman gerekmez.<br>Örnek verilerle başlasan da sonradan tek dokunuşla temizleyebilirsin.';
+  box.appendChild(note);
+  root.appendChild(box);
+}
+
+/* --- sihirbaz --- */
+const REC_TEMPLATES=[
+  {name:'Kira',        catId:'ev',      sub:'Kira',          day:1,  method:'havale'},
+  {name:'Aidat',       catId:'ev',      sub:'Aidat',         day:5,  method:'havale'},
+  {name:'Elektrik',    catId:'fatura',  sub:'Elektrik',      day:8,  method:'banka'},
+  {name:'Su',          catId:'fatura',  sub:'Su',            day:10, method:'banka'},
+  {name:'Doğalgaz',    catId:'fatura',  sub:'Doğalgaz',      day:12, method:'banka'},
+  {name:'İnternet',    catId:'fatura',  sub:'İnternet',      day:14, method:'banka'},
+  {name:'Telefon',     catId:'fatura',  sub:'Telefon',       day:8,  method:'banka'},
+  {name:'Netflix',     catId:'abonelik',sub:'Dijital içerik',day:12, method:'kredi'},
+  {name:'Spotify',     catId:'abonelik',sub:'Müzik',         day:18, method:'kredi'},
+  {name:'Spor salonu', catId:'abonelik',sub:'Spor',          day:5,  method:'kredi'},
+  {name:'Ulaşım kartı',catId:'ulasim',  sub:'Toplu taşıma',  day:1,  method:'banka'},
+];
+
+function screenWizard(root){
+  const wrap=el('div');
+  wrap.style.cssText='max-width:440px;margin:0 auto;padding:24px 2px 20px';
+
+  const bar=el('div');
+  bar.style.cssText='display:flex;gap:5px;margin-bottom:22px';
+  for(let i=1;i<=5;i++){
+    const s=el('i');
+    s.style.cssText=`flex:1;height:4px;border-radius:99px;background:${i<=W.step?'var(--accent)':'var(--line)'}`;
+    bar.appendChild(s);
+  }
+  wrap.appendChild(bar);
+
+  const f=(lbl,inp)=>{ const l=el('label','f'); l.innerHTML=`<span>${lbl}</span>`; l.appendChild(inp); return l; };
+  const inp=(ph,val,type)=>{ const i=el('input','inp'); i.type=type||'text'; if(type==='number'||!type)i.inputMode=type==='number'?'numeric':'text';
+    i.placeholder=ph||''; i.value=val??''; return i; };
+  const money=ph=>{ const i=inp(ph); i.inputMode='decimal'; return i; };
+
+  const title=(t,s)=>{ const d=el('div'); d.style.marginBottom='18px';
+    d.innerHTML=`<h1 style="font-size:23px;letter-spacing:-.03em">${t}</h1>
+      <p style="color:var(--muted);font-size:14px;margin:6px 0 0;line-height:1.5">${s}</p>`; return d; };
+
+  const navRow=(nextLabel, onNext, skipLabel, onSkip)=>{
+    const g=el('div'); g.style.marginTop='22px';
+    const n=el('button','btn',nextLabel); n.onclick=onNext; g.appendChild(n);
+    if(skipLabel){ const s=el('button','btn ghost',skipLabel); s.style.marginTop='10px'; s.onclick=onSkip; g.appendChild(s); }
+    if(W.step>1){
+      const b=el('button','sub'); b.style.cssText='display:block;margin:14px auto 0;color:var(--muted)';
+      b.textContent='‹ Geri'; b.onclick=()=>{ W.step--; render(); }; g.appendChild(b);
+    }
+    return g;
+  };
+
+  /* ---- 1: isim ---- */
+  if(W.step===1){
+    const hi=el('div'); hi.style.cssText='text-align:center;margin-bottom:26px';
+    hi.innerHTML=`<div style="font-size:44px;line-height:1">👋</div>
+      <h1 style="font-size:26px;margin-top:14px;letter-spacing:-.03em">Merhaba!</h1>
+      <p style="color:var(--muted);font-size:14.5px;margin:8px 0 0;line-height:1.5">
+        Sana nasıl hitap edelim?</p>`;
+    wrap.appendChild(hi);
+
+    const nm=inp('Adın', W.name);
+    nm.style.cssText='text-align:center;font-size:19px;padding:15px 12px';
+    nm.setAttribute('autocapitalize','words');
+    wrap.appendChild(nm);
+
+    const av=el('div','sub');
+    av.style.cssText='text-align:center;margin-top:14px;line-height:1.5';
+    av.textContent='İstersen boş bırak — sonradan Profil ekranından değiştirebilirsin.';
+    wrap.appendChild(av);
+
+    const go=()=>{ W.name=nm.value.trim(); W.step=2; render(); };
+    nm.onkeydown=ev=>{ if(ev.key==='Enter') go(); };
+    wrap.appendChild(navRow('Devam', go));
+    setTimeout(()=>nm.focus(), 120);
+  }
+
+  /* ---- 2: gelir ---- */
+  if(W.step===2){
+    wrap.appendChild(title(W.name?`Gelirini ekleyelim, ${esc(W.name)}`:'Gelirini ekleyelim',
+      'Maaş, freelance, kira geliri… Birden fazlasını sonra ekleyebilirsin.'));
+    const iname=inp('Maaş', W.inc?W.inc.name:'Maaş');
+    const iamt=money('Örn. 65000'); if(W.inc) iamt.value=W.inc.amount;
+    const iday=inp('1', W.inc?W.inc.day:1,'number');
+    wrap.appendChild(f('Gelirin adı', iname));
+    const g=el('div','f2');
+    g.appendChild(f('Aylık net tutar (₺)', iamt));
+    g.appendChild(f('Ayın kaçında yatıyor?', iday));
+    wrap.appendChild(g);
+    wrap.appendChild(el('div','sub','Gelirin düzensizse ortalama bir tutar girip sonra tek seferlik gelirler ekleyebilirsin.'));
+
+    wrap.appendChild(navRow('Devam', ()=>{
+      const a=parseFloat(String(iamt.value).replace(/\./g,'').replace(',','.'));
+      if(a>0) W.inc={name:iname.value.trim()||'Maaş', amount:a, day:clamp(parseInt(iday.value)||1,1,31)};
+      else W.inc=null;
+      W.step=3; render();
+    }, 'Gelirim yok / sonra eklerim', ()=>{ W.inc=null; W.step=3; render(); }));
+  }
+
+  /* ---- 3: sabit giderler ---- */
+  if(W.step===3){
+    wrap.appendChild(title('Her ay tekrar eden giderlerin','Bir kez tanımla, her ay otomatik işlensin. Dokunarak ekle.'));
+    const pills=el('div','pills'); pills.style.marginBottom='16px';
+    const listBox=el('div');
+    const drawList=()=>{
+      listBox.innerHTML='';
+      W.rec.forEach((r,idx)=>{
+        const c=el('div','card pad'); c.style.marginBottom='8px';
+        const row=el('div'); row.style.cssText='display:flex;align-items:center;gap:10px;margin-bottom:10px';
+        row.appendChild(catIcon(r.catId));
+        row.appendChild(el('div','t',`<div style="font-weight:600;font-size:14.5px">${esc(r.name)}</div>
+          <div class="sub">${catOf(r.catId).name} › ${esc(r.sub)}</div>`));
+        const x=el('button','x','✕'); x.onclick=()=>{ W.rec.splice(idx,1); drawList(); drawPills(); };
+        row.appendChild(x); c.appendChild(row);
+        const g2=el('div','f2');
+        const a=money('Tutar'); a.value=r.amount||''; a.oninput=()=>{ r.amount=parseFloat(String(a.value).replace(/\./g,'').replace(',','.'))||0; };
+        const d=inp('Gün', r.day, 'number'); d.oninput=()=>{ r.day=clamp(parseInt(d.value)||1,1,31); };
+        g2.appendChild(f('Tutar (₺)', a)); g2.appendChild(f('Ayın kaçında?', d));
+        c.appendChild(g2);
+        listBox.appendChild(c);
+      });
+    };
+    const drawPills=()=>{
+      pills.innerHTML='';
+      REC_TEMPLATES.forEach(t=>{
+        const used=W.rec.some(r=>r.name===t.name);
+        const p=el('button','pill'+(used?' on':''), (used?'✓ ':'+ ')+t.name);
+        p.onclick=()=>{
+          if(used) W.rec=W.rec.filter(r=>r.name!==t.name);
+          else W.rec.push({...t, amount:''});
+          drawPills(); drawList();
+        };
+        pills.appendChild(p);
+      });
+    };
+    drawPills(); drawList();
+    wrap.appendChild(pills);
+    wrap.appendChild(listBox);
+    wrap.appendChild(navRow('Devam', ()=>{ W.rec=W.rec.filter(r=>r.amount>0); W.step=4; render(); },
+      'Şimdilik atla', ()=>{ W.rec=[]; W.step=4; render(); }));
+  }
+
+  /* ---- 4: kredi kartı ---- */
+  if(W.step===4){
+    wrap.appendChild(title('Kredi kartın var mı?','Taksitleri ve kart borcunu doğru hesaplayabilmem için gerekli. Sonra da ekleyebilirsin.'));
+    const bank=inp('Örn. Garanti BBVA', W.card?W.card.bank:'');
+    const cname=inp('Örn. Bonus', W.card?W.card.name:'');
+    const lim=money('Örn. 40000'); if(W.card) lim.value=W.card.limit;
+    const sd=inp('15', W.card?W.card.statementDay:15,'number');
+    const pd=inp('25', W.card?W.card.payDay:25,'number');
+    wrap.appendChild(f('Banka', bank));
+    wrap.appendChild(f('Kart adı', cname));
+    wrap.appendChild(f('Kart limiti (₺)', lim));
+    const g=el('div','f2');
+    g.appendChild(f('Hesap kesim günü', sd)); g.appendChild(f('Son ödeme günü', pd));
+    wrap.appendChild(g);
+
+    const commit=(withCard)=>{
+      if(withCard){
+        const l=parseFloat(String(lim.value).replace(/\./g,'').replace(',','.'))||0;
+        W.card = bank.value.trim() ? {bank:bank.value.trim(), name:cname.value.trim()||'Kart', limit:l,
+          statementDay:clamp(parseInt(sd.value)||1,1,31), payDay:clamp(parseInt(pd.value)||1,1,31)} : null;
+      } else W.card=null;
+      if(W.card){ W.step=5; render(); } else finishWizard();
+    };
+    wrap.appendChild(navRow('Devam', ()=>commit(true),
+      'Kredi kartı kullanmıyorum', ()=>commit(false)));
+  }
+
+  /* ---- 5: devam eden taksitler ---- */
+  if(W.step===5){
+    wrap.appendChild(title('Devam eden taksitlerin var mı?',
+      'Daha önce yaptığın taksitli alışverişleri buraya girersen kalan taksitlerin doğru hesaplanır ve gelecek aylara doğru yansır.'));
+    const listBox=el('div');
+    const drawList=()=>{
+      listBox.innerHTML='';
+      W.inst.forEach((it,idx)=>{
+        const c=el('div','card pad'); c.style.marginBottom='10px';
+        const row=el('div'); row.style.cssText='display:flex;align-items:center;gap:10px;margin-bottom:10px';
+        row.appendChild(catIcon(it.catId));
+        row.appendChild(el('div','t',`<div style="font-weight:600;font-size:14.5px">${esc(it.desc||'Taksitli alışveriş')}</div>
+          <div class="sub">${it.count>0?`${it.paid}/${it.count} ödendi · kalan ${fmt((it.count-it.paid)*(it.amount||0))}`:'bilgileri gir'}</div>`));
+        const x=el('button','x','✕'); x.onclick=()=>{ W.inst.splice(idx,1); drawList(); };
+        row.appendChild(x); c.appendChild(row);
+
+        const dsc=el('input','inp'); dsc.placeholder='Örn. Buzdolabı'; dsc.value=it.desc||'';
+        dsc.oninput=()=>{ it.desc=dsc.value; };
+        const dl=el('label','f'); dl.innerHTML='<span>Ne aldın?</span>'; dl.appendChild(dsc); c.appendChild(dl);
+
+        const cat=el('select','inp');
+        CATS.forEach(x2=> cat.innerHTML+=`<option value="${x2.id}" ${x2.id===it.catId?'selected':''}>${x2.icon} ${esc(x2.name)}</option>`);
+        cat.onchange=()=>{ it.catId=cat.value; drawList(); };
+        const cl2=el('label','f'); cl2.innerHTML='<span>Kategori</span>'; cl2.appendChild(cat); c.appendChild(cl2);
+
+        const g2=el('div','f2');
+        const amt=el('input','inp'); amt.inputMode='decimal'; amt.placeholder='Aylık taksit'; amt.value=it.amount||'';
+        amt.oninput=()=>{ it.amount=parseFloat(String(amt.value).replace(/\./g,'').replace(',','.'))||0; };
+        const cnt=el('input','inp'); cnt.inputMode='numeric'; cnt.placeholder='12'; cnt.value=it.count||'';
+        cnt.oninput=()=>{ it.count=clamp(parseInt(cnt.value)||0,0,36); };
+        const l1=el('label','f'); l1.innerHTML='<span>Aylık taksit (₺)</span>'; l1.appendChild(amt);
+        const l2=el('label','f'); l2.innerHTML='<span>Toplam taksit</span>'; l2.appendChild(cnt);
+        g2.appendChild(l1); g2.appendChild(l2); c.appendChild(g2);
+
+        const pd2=el('input','inp'); pd2.inputMode='numeric'; pd2.placeholder='0'; pd2.value=it.paid||'';
+        pd2.oninput=()=>{ it.paid=clamp(parseInt(pd2.value)||0,0,it.count||36); drawList(); };
+        const l3=el('label','f'); l3.innerHTML='<span>Kaç taksiti ödendi?</span>'; l3.appendChild(pd2); c.appendChild(l3);
+        c.appendChild(el('div','sub','Bugüne kadar ödediğin taksit sayısı. Kalanı gelecek aylara dağıtırım.'));
+        listBox.appendChild(c);
+      });
+    };
+    drawList();
+    wrap.appendChild(listBox);
+    const more=el('button','btn ghost sm', W.inst.length?'+ Bir tane daha ekle':'+ Taksitli alışveriş ekle');
+    more.onclick=()=>{ W.inst.push({desc:'', catId:'alisveris', amount:'', count:'', paid:''}); drawList(); more.textContent='+ Bir tane daha ekle'; };
+    wrap.appendChild(more);
+
+    wrap.appendChild(navRow('Kurulumu bitir', ()=>{
+      W.inst=W.inst.filter(i=>i.amount>0 && i.count>0 && i.paid<i.count);
+      finishWizard();
+    }, 'Devam eden taksitim yok', ()=>{ W.inst=[]; finishWizard(); }));
+  }
+
+  root.appendChild(wrap);
+}
+
+function finishWizard(){
+  const s = emptyState();
+  s.onboarded = true;
+  s.user.name = W.name || '';
+  s.accounts = [
+    {id:'acc_1', type:'vadesiz', name:'Banka hesabım', bank:'—'},
+    {id:'acc_2', type:'nakit',   name:'Cüzdan',        bank:'—'},
+  ];
+  if(W.inc){
+    s.incomes.push({id:uid('inc'), name:W.inc.name, amount:W.inc.amount, type:'Maaş', recurring:true,
+      recurrence:'monthly', payDay:W.inc.day, startDate:dayStr(ym(TODAY), 1), endDate:null,
+      accountId:'acc_1', note:''});
+  }
+  let cardId=null;
+  if(W.card){
+    cardId=uid('card');
+    s.cards.push({id:cardId, bank:W.card.bank, name:W.card.name, limit:W.card.limit,
+      statementDay:W.card.statementDay, payDay:W.card.payDay, color:'#0E7C6B', paidUntil:TODAY});
+    s.user.defaultMethod='kredi'; s.user.defaultCardId=cardId;
+  } else {
+    s.user.defaultMethod='banka';
+  }
+  W.rec.forEach(r=>{
+    const useCard = r.method==='kredi' && cardId;
+    s.recurring.push({id:uid('r'), name:r.name, catId:r.catId, sub:r.sub, amount:r.amount,
+      method: useCard?'kredi':(r.method==='kredi'?'banka':r.method), cardId: useCard?cardId:null,
+      payDay:r.day, recurrence:'monthly', startDate:dayStr(ym(TODAY),1), endDate:null, status:'active'});
+  });
+  S=s; syncRecurring();
+
+  /* devam eden taksitli alışverişler — geçmişten devir */
+  (W.inst||[]).forEach(it=>{
+    const total = it.amount * it.count;
+    const off = it.paid>=1 ? -(it.paid-1) : 1;   // paid=0 ise ilk taksit gelecek ay
+    const d = new Date(); d.setMonth(d.getMonth()+off);
+    addExpense({amount:total, date:d2s(d), desc:it.desc||'Taksitli alışveriş', merchant:it.desc||'',
+      catId:it.catId||'alisveris', sub:(catOf(it.catId).subs.includes('Diğer')?'Diğer':catOf(it.catId).subs[0]),
+      method:'kredi', cardId, installments:it.count, source:'devir'});
+  });
+
+  save();
+  W=null; U.tab='home'; U.month=ym(TODAY);
+  render();
+  toast('Hazır — ilk harcamanı ekleyebilirsin');
+}
+
 /* ---------------- router ---------------- */
 function render(){
+  const navEl=document.querySelector('.nav');
+  if(!S.onboarded){
+    navEl.style.display='none';
+    const c=$('#screens'); c.innerHTML='';
+    const root=el('div','screen on'); c.appendChild(root);
+    if(W) screenWizard(root); else screenWelcome(root);
+    return;
+  }
+  navEl.style.display='';
   renderNav();
   const c=$('#screens'); c.innerHTML='';
   const root=el('div','screen on');
@@ -2463,7 +2943,7 @@ function render(){
 (function init(){
   try{ const th=localStorage.getItem('akis.theme'); if(th) document.documentElement.dataset.theme=th; }catch(e){}
   S = load();
-  if(!S){ S = seed(); syncRecurring(); save(); }
+  if(!S){ S = emptyState(); }      // yeni kullanıcı: örnek veri değil, karşılama ekranı
   else syncRecurring();
   render();
   window.addEventListener('resize', ()=>{ clearTimeout(window._rz); window._rz=setTimeout(render,180); });

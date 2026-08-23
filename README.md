@@ -1,62 +1,165 @@
-# Akış — kişisel gelir & gider takibi
+<div align="center">
 
-Tek dosyalık, sunucusuz bir web uygulaması. Tüm veriler kullanıcının kendi
-tarayıcısında (localStorage) durur — hiçbir veri hiçbir yere gönderilmez.
-Her kullanıcının verisi kendi telefonunda ayrı kalır.
+<img src="icon-192.png" width="88" alt="Akış">
 
-## Dosyalar
+# Akış
 
-| Dosya | Ne işe yarar |
-|---|---|
-| `index.html` | Uygulamanın tamamı (HTML + CSS + JS, tek dosya) |
-| `manifest.webmanifest` | Ana ekrana eklenince uygulama gibi açılmasını sağlar |
-| `sw.js` | Service worker — internet yokken de açılır, varken kendini günceller |
-| `icon-192.png`, `icon-512.png` | Uygulama ikonu (Android / masaüstü) |
-| `apple-touch-icon.png` | iPhone ana ekran ikonu |
-| `favicon-32.png` | Tarayıcı sekmesi ikonu |
+**Paranın nereye gittiğini gör.**
+
+Gelirini, sabit giderlerini, kredi kartı harcamalarını ve taksitlerini tek yerde
+toplayan; ay içindeki para akışını görsel olarak gösteren kişisel finans takipçisi.
+
+### → **[vburakdamar.github.io/Harcama](https://vburakdamar.github.io/Harcama/)** ←
+
+Kurulum yok · üyelik yok · reklam yok · veriler telefonunda kalır
+
+</div>
 
 ---
 
-## GitHub Pages'te yayınlama (5 dakika)
+## Ne işe yarar?
 
-### 1. Yeni repo oluştur
+Uygulamayı açtığında üç sorunun cevabını saniyeler içinde alırsın:
 
-1. [github.com/new](https://github.com/new) adresine git
-2. **Repository name:** `akis`
-3. **Public** seç (GitHub Pages ücretsiz planda public repo ister)
-4. **Create repository**
+| | |
+|---|---|
+| **Bu ay ne kadar harcadım?** | Gerçekleşen harcama, planlanan ödemeler ve bu aya düşen taksitler ayrı ayrı |
+| **Param en çok nereye gitti?** | Gelirden kategorilere, kategorilerden alt kategorilere akan interaktif para akışı diyagramı |
+| **Ayın kalanında ne bekliyor?** | Yaklaşan ödemeler zaman çizelgesi ve ay sonu tahmini |
 
-### 2. Dosyaları yükle
+## Öne çıkan özellikler
 
-1. Açılan sayfada **uploading an existing file** bağlantısına tıkla
-2. Bu klasördeki **tüm dosyaları** sürükleyip bırak
-   (`index.html`, `manifest.webmanifest`, `sw.js` ve 4 png)
-3. Aşağıdaki **Commit changes** düğmesine bas
-
-> Önemli: dosyalar reponun **kök dizininde** olmalı, klasör içinde değil.
-> Yani `akis/index.html` değil, doğrudan `index.html`.
-
-### 3. Pages'i aç
-
-1. Repo'da **Settings** → sol menüden **Pages**
-2. **Source:** `Deploy from a branch`
-3. **Branch:** `main` · klasör `/ (root)` → **Save**
-4. 1–2 dakika bekle, sayfayı yenile — yeşil kutuda adresin çıkacak:
+**Doğal dille harcama ekleme**
+Uzun formlar doldurmak yerine ne harcadığını yaz, gerisini uygulama halleder:
 
 ```
-https://KULLANICI-ADIN.github.io/akis/
+"migros 850"                          → 850 ₺ · Market › Süpermarket · bugün
+"dün taksiye 400 tl"                  → 400 ₺ · Ulaşım › Taksi · dün
+"15 ağustosta zara 2350 tl"           → 2.350 ₺ · Alışveriş › Giyim · 15 Ağustos
+"nike 6000 tl garanti karttan 3 taksit" → 3 × 2.000 ₺ · Garanti · Alışveriş › Ayakkabı
 ```
 
-### 4. Paylaş
+Tutar, tarih, işletme, kategori, ödeme yöntemi, kart ve taksit sayısı mesajdan çıkarılır.
+Bir kategoriyi düzelttiğinde uygulama bunu öğrenir; o işletmeyi bir daha aynı yere yazar.
 
-Bu linki arkadaşlarına gönder. Herkes şunu yapsın:
+**Para akışı diyagramı**
+Gelirinden başlayıp kategorilere dağılan bir Sankey diyagramı. Çizgi kalınlığı harcanan
+tutarı temsil eder; bir kategoriye dokununca toplam tutarı, oranı, işlem sayısı ve en
+yüksek harcamaları açılır. Alt kategori kırılımına geçilebilir.
 
-**iPhone:** Safari'de aç → **Paylaş** (alttaki kare-ok simgesi) → **Ana Ekrana Ekle**
-**Android:** Chrome'da aç → menü (⋮) → **Uygulamayı yükle**
+**Doğru taksit ve kredi kartı mantığı**
+Çoğu takip uygulamasının yanlış yaptığı yer burası:
 
-Uygulama tam ekran açılır, ikonu ana ekranda durur, internet olmadan da çalışır.
+- 18.000 ₺'lik 9 taksitli alışveriş, satın alma ayına 18.000 ₺ olarak yazılmaz — her aya yalnızca **2.000 ₺** düşer
+- Henüz gelmemiş taksitler ayrı bir **"gelecek yükümlülük"** olarak takip edilir
+- Kredi kartı ekstresini ödemek **gider değildir**, borç kapatmadır — aynı harcama iki kez sayılmaz
+- Kart borcu, kalan taksit borcu ve kullanılabilir limit ayrı ayrı görünür
 
-> iPhone'da "Ana Ekrana Ekle" seçeneği yalnızca **Safari**'de görünür.
-> Chrome veya Instagram içi tarayıcıdan açarlarsa bu seçenek çıkmaz.
+**Sabit giderler**
+Kirayı, faturaları, abonelikleri bir kez tanımla; her ay otomatik işlensin. Bitiş tarihi
+verebilirsin (Türkiye'de kira sözleşmeleri gibi) — süresi dolduğunda uygulama seni uyarır,
+sessizce sonsuza kadar devam ettirmez. Bir gideri dondurabilir veya iptal edebilirsin;
+geçmiş kayıtların silinmez.
 
+**Gerçekleşen ile planlanan ayrımı**
+Ayın 10'undayken 25'inde ödenecek kira "harcandı" olarak gösterilmez. Gerçekleşen ve
+planlanan her ekranda birbirinden ayrı durur.
 
+**Bütçeler — zorunlu değil**
+İstersen toplam aylık bütçe, istersen sadece birkaç kategoriye bütçe koy, istersen hiç
+kullanma. Kullanım oranı %50 / 75 / 90 / 100 eşiklerinde renk değiştirir.
+
+**Analizler**
+Günlük ve haftalık harcama trendi, en yüksek 5 harcama, en sık alışveriş yaptığın yerler,
+nakit / banka kartı / kredi kartı dağılımı, sabit-değişken gider oranı, geçen aya göre
+kategori bazlı değişim ve ay sonu tahmini.
+
+## Kurulum
+
+Telefonda uygulama gibi çalışsın istiyorsan:
+
+**iPhone** — Linki **Safari**'de aç → Paylaş → **Ana Ekrana Ekle**
+**Android** — Chrome'da aç → menü (⋮) → **Uygulamayı yükle**
+
+> iPhone'da "Ana Ekrana Ekle" seçeneği yalnızca Safari'de görünür. WhatsApp veya Instagram
+> içindeki tarayıcıdan açtıysan önce "Safari'de aç" demen gerekir.
+
+Ana ekrana ekledikten sonra tam ekran açılır, adres çubuğu görünmez ve internet olmadan
+da çalışır.
+
+İlk açılışta iki seçenek sunulur: **kendi verinle başla** veya **örnek verilerle gez**.
+Örnek verilerle başlasan bile Profil › Veri'den tek dokunuşla temizleyebilirsin.
+
+Kurulum sihirbazı 5 kısa adım — hepsi atlanabilir:
+
+1. **Adın** — sadece selamlamalarda kullanılır
+2. **Gelirin** — tutar ve ayın kaçında yattığı
+3. **Sabit giderlerin** — Kira, Elektrik, Netflix gibi şablonlara dokun, tutarı gir
+4. **Kredi kartın** — limit, hesap kesim ve son ödeme günü
+5. **Devam eden taksitlerin** — aşağıya bak
+
+### Geçmişten devir
+
+Uygulamayı ayın ortasında kullanmaya başlayan biri sıfırdan başlamıyor: 5 ay önce aldığı
+telefonun 7 taksiti daha var. Kurulumun son adımında (ve sonradan Profil › Kartlarım ›
+**Devam eden taksit ekle**) bunu girebilirsin — aylık taksit, toplam taksit sayısı ve kaç
+tanesinin ödendiği yeterli.
+
+Uygulama geçmiş taksitleri ödenmiş sayar, kalanları doğru aylara dağıtır, kart borcuna
+ekler ve "gelecek taksit yükü" hesabına katar. Bütün alışverişi geriye dönük yeniden
+girmene gerek kalmaz.
+
+## Gizlilik
+
+Sunucu yok, hesap yok, analitik yok. Bütün kayıtlar tarayıcının kendi deposunda
+(`localStorage`) tutulur ve cihazdan hiç çıkmaz. Kimse — bu repo'nun sahibi dahil —
+verilerini göremez.
+
+Bunun bedeli: tarayıcı verileri temizlenirse kayıtlar da gider. Profil › Veri bölümünden
+JSON olarak yedek alıp başka bir cihaza taşıyabilirsin.
+
+## Teknik
+
+Tek bir `index.html` dosyası — 130 KB, sıfır bağımlılık. Framework yok, build adımı yok,
+paket yöneticisi yok. Sankey diyagramı dahil bütün grafikler elle üretilen SVG.
+
+| Dosya | |
+|---|---|
+| `index.html` | Uygulamanın tamamı (HTML + CSS + JS) |
+| `manifest.webmanifest` | PWA tanımı — ana ekrandan tam ekran açılış |
+| `sw.js` | Service worker — offline çalışma ve otomatik güncelleme |
+| `icon-*.png`, `apple-touch-icon.png` | Uygulama ikonları |
+
+**Veri modeli:** `Income`, `Expense`, `Category`, `CreditCard`, `InstallmentPlan`,
+`Installment`, `RecurringExpense`, `Budget`, `PaymentAccount`, `CardPayment`.
+İleride banka entegrasyonu veya birikim hedefi eklenebilecek şekilde tasarlandı.
+
+### Kendi kopyanı yayınlamak
+
+1. Bu repo'yu fork'la
+2. Settings → Pages → Source: `Deploy from a branch`, Branch: `main` / `(root)` → Save
+3. Birkaç dakika içinde `https://KULLANICI-ADIN.github.io/REPO-ADI/` yayında
+
+### Güncelleme yaparken
+
+`index.html`'i değiştirdikten sonra `sw.js` içindeki sürüm numarasını artır:
+
+```js
+const CACHE = 'akis-v1';   // → 'akis-v2'
+```
+
+Aksi halde bazı kullanıcılarda eski sürüm önbellekte kalabilir.
+
+## Yol haritası
+
+- [x] Devam eden taksitleri geçmişten devralma
+- [ ] CSV / banka ekstresi içe aktarma — geçmiş ayların harcamalarını toplu yükleme
+- [ ] Fiş fotoğrafından otomatik işlem oluşturma (işletme, tarih, tutar, ürünler)
+- [ ] Birikim hedefleri
+- [ ] Çoklu para birimi
+
+---
+
+<div align="center">
+<sub>Türkçe finansal alışkanlıklar düşünülerek yapıldı — süreli kira sözleşmeleri, taksitli alışveriş, kart ekstresi mantığı.</sub>
+</div>
