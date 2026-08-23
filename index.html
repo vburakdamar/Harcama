@@ -492,7 +492,18 @@ function seed(){
 const KEY='akis.v3';
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
 function load(){
-  try{ const raw=localStorage.getItem(KEY); if(raw){ const o=JSON.parse(raw); if(o&&o.v===3) return o; } }catch(e){}
+  try{
+    const raw=localStorage.getItem(KEY);
+    if(raw){
+      const o=JSON.parse(raw);
+      if(o && o.v===3){
+        /* eski sürümde onboarded alanı yoktu — mevcut kullanıcıyı kurulum
+           ekranına düşürüp verisini riske atma */
+        if(o.onboarded===undefined) o.onboarded = true;
+        return o;
+      }
+    }
+  }catch(e){}
   return null;
 }
 function resetData(){ S=seed(); syncRecurring(); save(); U.tab='home'; U.month=ym(TODAY); render(); toast('Örnek veriler geri yüklendi'); }
