@@ -59,37 +59,4 @@ Uygulama tam ekran açılır, ikonu ana ekranda durur, internet olmadan da çal�
 > iPhone'da "Ana Ekrana Ekle" seçeneği yalnızca **Safari**'de görünür.
 > Chrome veya Instagram içi tarayıcıdan açarlarsa bu seçenek çıkmaz.
 
----
 
-## Güncelleme yapmak
-
-1. `index.html` dosyasını repoda değiştir (veya yenisini yükle)
-2. `sw.js` içindeki `const CACHE = 'akis-v1'` satırını `'akis-v2'` yap
-
-İkinci adım önemli: sürüm numarasını artırmazsan bazı kullanıcılarda eski
-sürüm önbellekte kalabilir. Sürüm değişince herkes bir sonraki açılışta
-yeni sürümü alır.
-
-Link hiç değişmez — arkadaşlarının bir şey yapmasına gerek kalmaz.
-
----
-
-## Sık sorulanlar
-
-**Veriler nerede duruyor?**
-Sadece kullanıcının tarayıcısında. Sunucu, hesap, giriş yok. Bu yüzden
-Safari geçmişi/site verisi temizlenirse veriler de gider — Profil › Veri
-bölümünden JSON yedek almak mümkün.
-
-**Arkadaşlarım birbirinin verisini görür mü?**
-Hayır. Herkesin kopyası tamamen kendine ait ve birbirinden bağımsız.
-
-**İlk açılışta örnek veriler geliyor.**
-Kasıtlı: boş ekran yerine çalışan bir demo görünsün diye. Profil › Veri ›
-**Örnek verilere sıfırla**'nın hemen üstündeki dışa/içe aktarma ile kendi
-verine geçilebilir; ya da işlemleri silip sıfırdan başlanabilir.
-
-**Sonradan App Store'a çıkarmak istersem?**
-Bu kod olduğu gibi [Capacitor](https://capacitorjs.com) ile native iOS
-kabuğuna sarılabilir; sıfırdan yazmak gerekmez. Apple Developer Program
-üyeliği (yıllık 99 USD) ve bir Mac gerekir.
