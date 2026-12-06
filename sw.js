@@ -1,9 +1,11 @@
 /* Akış — offline çalışması için basit service worker.
    Yeni sürüm yayınlarken CACHE adındaki sürüm numarasını artır. */
-const CACHE = 'akis-v5';
+const CACHE = 'akis-v6';
 const ASSETS = [
   './',
   './index.html',
+  './receipt-ocr.html',
+  './receipt-ocr.js',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
@@ -33,6 +35,6 @@ self.addEventListener('fetch', e => {
         caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
         return res;
       })
-      .catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
+      .catch(() => caches.match(e.request).then(r => r || (e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error())))
   );
 });

@@ -1198,14 +1198,14 @@ function dropPlan(planId){
   S.installments = S.installments.filter(i=>i.planId!==planId);
   S.plans = S.plans.filter(p=>p.id!==planId);
 }
-function addExpense(d){
+function addExpense(d,opts={}){
   const e={id:uid('e'), date:d.date||TODAY, desc:d.desc||d.merchant||'Harcama', merchant:d.merchant||'',
     amount:+d.amount||0, catId:d.catId||'diger', sub:d.sub||'Diğer', method:d.method||'nakit',
     cardId:d.method==='kredi'?(d.cardId||null):null, planId:null, recurringId:null, notes:d.notes||'', source:d.source||'manual'};
   S.expenses.push(e);
   if((+d.installments||1)>1) buildPlan(e, +d.installments, +d.paidInstallments||0);
   S.expenses.sort((a,b)=> a.date<b.date?1:-1);
-  save();
+  if(opts.persist!==false) save();
   return e;
 }
 function updateExpense(id, d){
@@ -1271,12 +1271,13 @@ function renderNav(){
 
 /* ---- sheet ---- */
 function sheet(title, buildFn, opts={}){
+  stopReceiptDraft();
   $('#sheetTitle').textContent=title;
   const b=$('#sheetBody'); b.innerHTML=''; b.scrollTop=0;
   buildFn(b);
   $('#sheet').classList.add('on'); $('#scrim').classList.add('on');
 }
-function closeSheet(){ $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); }
+function closeSheet(){ stopReceiptDraft(); $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); }
 $('#sheetX').onclick=closeSheet; $('#scrim').onclick=closeSheet;
 
 function confirmSheet(title, msg, onYes, yesLabel){
@@ -1863,7 +1864,8 @@ function expenseForm(box, data, onSave, opts={}){
   const inp=(type,val,attrs={})=>{ const i=el('input','inp'); i.type=type; i.value=val??''; Object.assign(i,attrs); return i; };
 
   const amount=inp('text', data.amount||'', {inputMode:'decimal', placeholder:'0'});
-  const date=inp('date', data.date||TODAY);
+  const date=inp('date', opts.requireDate?(data.date||''):(data.date||TODAY));
+  const readAmount=()=>opts.requireDate?importerAmount(amount.value):parseFloat(String(amount.value).replace(/\./g,'').replace(',','.'));
   const desc=inp('text', data.desc||'', {placeholder:'Örn. Migros alışverişi'});
   const merchant=inp('text', data.merchant||'', {placeholder:'Örn. Migros'});
 
@@ -1904,7 +1906,7 @@ function expenseForm(box, data, onSave, opts={}){
   const syncVis=()=>{
     cardWrap.style.display = method.value==='kredi'?'block':'none';
     instWrap.style.display = method.value==='kredi'?'block':'none';
-    const a=parseFloat(String(amount.value).replace(/\./g,'').replace(',','.'))||0;
+    const a=readAmount()||0;
     instInfo.innerHTML = instN>1 ? `Aylık taksit <b style="color:var(--ink2)">${fmtP(a/instN)}</b> · toplam ${fmt(a)} · ${instN} ay` : '';
   };
   method.onchange=syncVis; amount.oninput=syncVis;
@@ -1925,12 +1927,13 @@ function expenseForm(box, data, onSave, opts={}){
 
   const btn=el('button','btn', opts.saveLabel||'Kaydet');
   btn.onclick=()=>{
-    const a=parseFloat(String(amount.value).replace(/\./g,'').replace(',','.'));
+    const a=readAmount();
     if(!a||a<=0){ toast('Geçerli bir tutar gir'); amount.focus(); return; }
+    if(opts.requireDate&&(!date.value||date.value>TODAY)){ toast('Fişin tarihini kontrol et'); date.focus(); return; }
     const out={amount:a, date:date.value||TODAY, desc:desc.value.trim()||merchant.value.trim()||'Harcama',
       merchant:merchant.value.trim(), catId:cat.value, sub:sub.value, method:method.value,
       cardId:method.value==='kredi'?card.value:null, installments:method.value==='kredi'?instN:1, notes:notes.value.trim()};
-    if(data.catId && (data.catId!==out.catId || data.sub!==out.sub)) learnMerchant(out.merchant, out.catId, out.sub);
+    if(opts.learnMerchant!==false && data.catId && (data.catId!==out.catId || data.sub!==out.sub)) learnMerchant(out.merchant, out.catId, out.sub);
     onSave(out);
   };
   box.appendChild(btn);
@@ -2252,6 +2255,219 @@ function buildImport(box) {
   };
 }
 
+// Do not infer a total from products, cash tendered, or VAT.
+function receiptTotal(lines){
+  const amountRe=/(?:^|[^\d])([+-]?(?:\d{1,3}(?:[. ]\d{3})+|\d+)[,.]\d{2})(?!\d)/g;
+  const values=new Map();
+  const foreign=/(?:[€$£¥]|\b(?:eur|usd|gbp|chf|jpy|rub|aed)\b)/;
+  if(lines.some(line=>/\b(?:para birimi|currency|doviz cinsi)\b/.test(norm(line))&&foreign.test(norm(line)))) return null;
+  const amounts=raw=>[...raw.replace(/[−–—]/g,'-').matchAll(amountRe)].map(m=>importerAmount(m[1])).filter(n=>n>0);
+  lines.forEach((line,i)=>{
+    const n=norm(line).replace(/0(?=plam)/g,'o');
+    if(/\b(?:ara\s*toplam|alt\s*toplam|toplam\s*(?:kdv|vergi|indirim|avantaj|tasarruf|adet|urun|nakit|cekim)|kdv\s*toplami?|iade|para\s*ustu)\b/.test(n)||foreign.test(n)) return;
+    const rank=/\b(?:genel\s*toplam|net\s*toplam|odenecek(?:\s*(?:tutar|toplam))?|toplam\s*tutar)\b/.test(n)?2:/^\W*toplam\b/.test(n)?1:0;
+    if(!rank) return;
+    let found=amounts(line);
+    if(!found.length){
+      const whole=n.match(/\b([1-9]\d{0,6})\s*(?:tl|try|₺)\s*$/);
+      if(whole) found=[+whole[1]];
+      if(!found.length){
+        const next=(lines[i+1]||'').trim();
+        if(/^[\s*₺+:]*[\d., ]+(?:\s*(?:₺|TL|TRY))?\s*$/i.test(next)) found=amounts(next);
+      }
+    }
+    if(!found.length) return;
+    const group=values.get(rank)||[];
+    group.push(...found.map(n=>Math.round(n*100)));
+    values.set(rank,group);
+  });
+  const top=[...values.keys()].sort((a,b)=>b-a)[0];
+  const chosen=new Set(values.get(top)||[]);
+  return chosen.size===1?[...chosen][0]/100:null;
+}
+function receiptDate(lines,today=TODAY){
+  const seen=new Set(), labelled=new Set();
+  for(const line of lines.slice(0,45)){
+    const n=norm(line);
+    if(/\b(?:sk[t]?|son\s*kullanma|son\s*odeme|vade|donem|referans)\b/.test(n)) continue;
+    for(const m of line.matchAll(/\b(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d{2}))\b/g)){
+      const parts=m[0].split(/[./-]/);
+      let [d,mon,y]=parts;
+      if(parts[0].length===4) [y,mon,d]=parts;
+      else if(y.length===2) y='20'+y;
+      const date=importerDate([y,mon.padStart(2,'0'),d.padStart(2,'0')].join('-'));
+      if(date && date<=today && date>='2000-01-01'){
+        seen.add(date);
+        if(/\btarih(?:i)?\b/.test(n)) labelled.add(date);
+      }
+    }
+  }
+  const candidates=labelled.size?labelled:seen;
+  return candidates.size===1?[...candidates][0]:'';
+}
+function receiptMerchant(lines){
+  for(const line of lines.slice(0,9)){
+    const n=norm(line);
+    if(line.length<3||line.length>72||!/[A-ZÇĞİÖŞÜ]/i.test(line)||(!/^[^\d]{2}/.test(line))) continue;
+    if(/\b(?:fis(?:i)?|fatura|tarih|saat|vergi|vkn|tckn|adres|sokak|sok\.?|cadde|cad\.?|mahalle|mah\.?|telefon|tel\.?|no|toplam|tutar|temassiz|pos|terminal|uye\s*isyeri|tesekkur|bizi\s*tercih|hos\s*geldiniz|musteri|odeme|islem|bilgi|seri)\b/.test(n)) continue;
+    if(/^[\W_]+$/.test(line)||line.includes('@')||/\b(?:www\.|https?)/i.test(line)) continue;
+    if((line.match(/[a-zçğıöşü]/gi)||[]).length>=3) return line.replace(/^[^\p{L}\d]+/u,'');
+  }
+  return '';
+}
+function parseReceipt(text,today=TODAY){
+  const lines=String(text||'').slice(0,24000).split(/\r?\n/)
+    .map(s=>s.replace(/[\u00a0\u202f]/g,' ').replace(/[\t ]+/g,' ').trim()).filter(Boolean);
+  return { merchant:receiptMerchant(lines), date:receiptDate(lines,today), amount:receiptTotal(lines) };
+}
+
+const RECEIPT_MAX_BYTES=20*1024*1024;
+let cancelReceiptDraft=null;
+function stopReceiptDraft(){
+  if(cancelReceiptDraft){ const cancel=cancelReceiptDraft; cancelReceiptDraft=null; cancel(); }
+}
+async function receiptImage(file,signal){
+  if(!file||file.size===0||file.size>RECEIPT_MAX_BYTES) throw Error('En fazla 20 MB boyutunda bir fotoğraf seç.');
+  if(file.type&&!/^image\/(?:jpeg|png|webp|heic|heif|avif)$/i.test(file.type)) throw Error('Fiş için JPG, PNG, HEIC veya WebP fotoğrafı seç.');
+  const url=URL.createObjectURL(file);
+  try{
+    const img=new Image();
+    await new Promise((resolve,reject)=>{
+      const settle=err=>{
+        img.onload=img.onerror=null;
+        signal.removeEventListener('abort',abort);
+        err?reject(err):resolve();
+      };
+      const abort=()=>{ settle(new DOMException('Cancelled','AbortError')); img.src=''; };
+      img.onload=()=>settle();
+      img.onerror=()=>settle(Error('Fotoğraf açılamadı. Kamera ile yeniden çek veya JPG/PNG dene.'));
+      signal.addEventListener('abort',abort,{once:true});
+      if(signal.aborted) abort(); else img.src=url;
+    });
+    if(signal.aborted) throw new DOMException('Cancelled','AbortError');
+    const scale=Math.min(1,2200/Math.max(img.naturalWidth,img.naturalHeight));
+    if(!img.naturalWidth||!img.naturalHeight) throw Error('Fotoğraf boş görünüyor.');
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    const ctx=canvas.getContext('2d');
+    if(!ctx) throw Error('Bu tarayıcı fotoğrafı işleyemedi.');
+    ctx.fillStyle='#fff'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    // Re-encoding strips metadata; only pixels enter the isolated OCR frame.
+    return await new Promise((res,rej)=>canvas.toBlob(b=>b?res(b):rej(Error('Fotoğraf işlenemedi.')),'image/jpeg',0.92));
+  }finally{
+    URL.revokeObjectURL(url);
+  }
+}
+function scanReceipt(image,signal,onProgress){
+  return new Promise((resolve,reject)=>{
+    if(!/^https?:$/.test(location.protocol)){
+      reject(Error('Fotoğraf taramak için Akış’ı web adresinden veya localhost üzerinden aç.'));
+      return;
+    }
+    if(signal.aborted){ reject(new DOMException('Cancelled','AbortError')); return; }
+    const frame=el('iframe');
+    frame.hidden=true;
+    frame.title='Yalıtılmış fiş okuyucu';
+    frame.setAttribute('sandbox','allow-scripts');
+    frame.referrerPolicy='no-referrer';
+    frame.src='./receipt-ocr.html';
+    const id=uid('ocr');
+    let timer;
+    const finish=(err,value)=>{
+      window.removeEventListener('message',onMessage);
+      signal.removeEventListener('abort',abort);
+      clearTimeout(timer);
+      frame.remove();
+      err?reject(err):resolve(value);
+    };
+    const abort=()=>finish(new DOMException('Cancelled','AbortError'));
+    const onMessage=event=>{
+      if(event.source!==frame.contentWindow||event.origin!=='null'||event.data?.id!==id) return;
+      const {type,text,confidence,progress}=event.data;
+      if(type==='akis-ocr-progress'&&Number.isFinite(progress)) onProgress(Math.round(clamp(progress,0,1)*100));
+      if(type==='akis-ocr-result'&&typeof text==='string') finish(null,{text:text.slice(0,24000),confidence});
+      if(type==='akis-ocr-error') finish(Error('Fiş okuyucu yüklenemedi. İnterneti kontrol et veya elle devam et.'));
+    };
+    const start=()=>frame.contentWindow?.postMessage({type:'akis-ocr-run',id,image},'*');
+    frame.addEventListener('load',start,{once:true});
+    window.addEventListener('message',onMessage);
+    signal.addEventListener('abort',abort,{once:true});
+    timer=setTimeout(()=>finish(Error('Okuma bu kez tamamlanamadı. Daha net bir fotoğrafla tekrar dene.')),100000);
+    document.body.appendChild(frame);
+  });
+}
+function saveReceiptExpense(d){
+  const before={expenses:S.expenses.slice(),plans:S.plans.slice(),installments:S.installments.slice()};
+  addExpense({...d,source:'receipt'},{persist:false});
+  if(save()) return true;
+  Object.assign(S,before);
+  return false;
+}
+function buildReceipt(box){
+  const status=el('p','sub'); status.setAttribute('role','status');
+  const output=el('div');
+  const controls=el('div','btnrow');
+  const photoInput=(label,camera)=>{
+    const l=el('label','f'); l.appendChild(el('span','',label));
+    const input=el('input','inp'); input.type='file'; input.accept='image/*';
+    if(camera) input.setAttribute('capture','environment');
+    input.onchange=()=>{ const f=input.files?.[0]; input.value=''; if(f) read(f); };
+    l.appendChild(input); return l;
+  };
+  const manual=el('button','btn ghost sm','Elle devam et');
+  const cancel=el('button','btn ghost sm','Taramayı durdur'); cancel.hidden=true;
+  controls.append(manual,cancel);
+  box.append(el('p','sub','Fişin fotoğrafını çek veya galeriden seç. Fotoğraf yüklenmez ve saklanmaz. Okuyucu ilk kullanımda internet gerektirebilir.'),
+    photoInput('Kamerayla çek',true),photoInput('Galeriden veya dosyadan seç',false),controls,status,output);
+  let current=null;
+  const cancelWork=()=>{ if(current) current.abort(); current=null; cancel.hidden=true; };
+  cancelReceiptDraft=cancelWork;
+  const showForm=draft=>{
+    output.replaceChildren();
+    const missing=[];
+    if(!draft.merchant) missing.push('işletme');
+    if(!draft.date) missing.push('tarih');
+    if(draft.amount==null) missing.push('toplam');
+    status.textContent=missing.length?'Kontrol et. Okunamayan alanlar: '+missing.join(', ')+'.'
+      :'İşletme, tarih ve toplamı fişle karşılaştır. Sonra kaydet.';
+    const rules=S.merchantRules;
+    const key=norm(draft.merchant).trim();
+    const learned=Object.hasOwn(rules,key)?rules[key]:null;
+    expenseForm(output,{date:draft.date,merchant:draft.merchant,desc:'',
+      amount:draft.amount==null?'':String(draft.amount).replace('.',','),catId:learned?.catId||'diger',
+      sub:learned?.sub||'Diğer',method:S.user.defaultMethod,cardId:S.user.defaultCardId,installments:1},
+      d=>{
+        if(!saveReceiptExpense(d)){ status.textContent='Harcama kaydedilemedi. Taslak burada duruyor.'; return; }
+        closeSheet(); render(); toast(fmtP(d.amount)+' harcama eklendi ✓');
+      },{saveLabel:'Fiş harcamasını kaydet',requireDate:true,learnMerchant:false});
+  };
+  const read=async file=>{
+    cancelWork();
+    const job=new AbortController(); current=job;
+    cancel.hidden=false; output.replaceChildren();
+    status.textContent='Fotoğraf hazırlanıyor…';
+    try{
+      const image=await receiptImage(file,job.signal);
+      if(current!==job) return;
+      status.textContent='Fiş okunuyor…';
+      const {text,confidence}=await scanReceipt(image,job.signal,p=>{ if(current===job) status.textContent='Fiş okunuyor… %'+p; });
+      if(current!==job) return;
+      const draft=parseReceipt(text);
+      if(Number.isFinite(confidence)&&confidence<55) draft.amount=null;
+      showForm(draft);
+    }catch(e){
+      if(current!==job) return;
+      status.textContent=e.message||'Fiş okunamadı. Elle devam edebilirsin.';
+    }finally{
+      if(current===job){current=null;cancel.hidden=true;}
+    }
+  };
+  manual.onclick=()=>{cancelWork();showForm({merchant:'',date:'',amount:null});};
+  cancel.onclick=()=>{cancelWork();status.textContent='Tarama durduruldu. Yeni fotoğraf seçebilir veya elle devam edebilirsin.';};
+}
+
 function openAddSheet(mode){
   sheet('Hızlı ekle', b=>{
     const seg=el('div','segbtn'); seg.style.marginBottom='14px';
@@ -2262,13 +2478,14 @@ function openAddSheet(mode){
       seg.innerHTML='';
       tabs.forEach(([id,lb])=>{ const btn=el('button', cur===id?'on':'', lb);
         btn.onclick=()=>{cur=id; draw();}; seg.appendChild(btn); });
+      stopReceiptDraft();
       body.innerHTML='';
       if(cur==='chat') buildChat(body);
       else if(cur==='bulk') buildImport(body);
       else if(cur==='manual') expenseForm(body, {date:TODAY, catId:'diger', sub:'Diğer',
         method:S.user.defaultMethod, cardId:S.user.defaultCardId, installments:1},
         d=>{ addExpense(d); closeSheet(); render(); toast(fmt(d.amount)+' harcama eklendi ✓'); }, {saveLabel:'Harcamayı ekle'});
-      else body.appendChild(el('div','empty','<span class="e">📷</span>Fiş fotoğrafından otomatik işlem oluşturma yakında.<br><br>Veri modeli hazır: işletme, tarih, tutar, ürünler ve ödeme yöntemi fişten okunup işleme dönüştürülecek.'));
+      else if(cur==='photo') buildReceipt(body);
     };
     draw();
     b.appendChild(seg); b.appendChild(body);

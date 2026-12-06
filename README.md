@@ -49,6 +49,15 @@ Açıklama ve Tutar sütunlarıyla başlayan bir tablo kullan. Örn. `15.06.2026
 Yalnızca TL ve tek çekim giderler içindir; iade, borç ödemesi ve taksitleri ayrı ele al.
 Dosya tarayıcıda okunur, bir sunucuya gönderilmez.
 
+**Fiş fotoğrafından harcama taslağı**  
+Hızlı ekle → Fotoğraf ile çek veya galeriden seç. İşletme, fiş tarihi ve toplamı
+otomatik önerilir; belirsiz alanları sen tamamlarsın. Ekranda kontrol edip
+**Fiş harcamasını kaydet** demeden bir işlem oluşturulmaz. İlk sürüm TL fişler
+içindir ve ürün satırlarını kalem kalem aktarmayı amaçlamaz. Fotoğraf
+tarayıcıda işlenir, yüklenmez ve uygulama tarafından saklanmaz.
+OCR motoru ve Türkçe dil dosyası indirilirken internet gerekir.
+Tarama için uygulamayı web üzerinden veya localhost'ta aç (dosya önizlemesi değil).
+
 **Para akışı diyagramı**
 Gelirinden başlayıp kategorilere dağılan bir Sankey diyagramı. Çizgi kalınlığı harcanan
 tutarı temsil eder; bir kategoriye dokununca toplam tutarı, oranı, işlem sayısı ve en
@@ -160,13 +169,14 @@ Aksi halde bazı kullanıcılarda eski sürüm önbellekte kalabilir.
 
 ## Testler
 
-`node --test test/*.test.cjs` ile ekstre, toplu giriş ve yedekleme kontrollerini çalıştır.
+`node --test test/*.test.cjs` ile ekstre, toplu giriş, yedekleme ve fiş kontrollerini çalıştır.
 
 ## Yol haritası
 
 - [x] Devam eden taksitleri geçmişten devralma
 - [x] CSV/TSV ile tek çekim harcamaları önizleyerek toplu ekleme
-- [ ] Fiş fotoğrafından otomatik işlem oluşturma (işletme, tarih, tutar, ürünler)
+- [x] Fiş fotoğrafından düzenlenebilir harcama taslağı (işletme, tarih, toplam)
+- [ ] Fişteki ürünleri kalem kalem aktarma
 - [ ] Birikim hedefleri
 - [ ] Çoklu para birimi
 
