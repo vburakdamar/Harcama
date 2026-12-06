@@ -42,6 +42,13 @@ Uzun formlar doldurmak yerine ne harcadığını yaz, gerisini uygulama halleder
 Tutar, tarih, işletme, kategori, ödeme yöntemi, kart ve taksit sayısı mesajdan çıkarılır.
 Bir kategoriyi düzelttiğinde uygulama bunu öğrenir; o işletmeyi bir daha aynı yere yazar.
 
+**Toplu harcama girişi**  
+Hızlı ekle → Toplu içe aktar: CSV/TSV dosyası seç veya satırları yapıştır. Tarih,
+Açıklama ve Tutar sütunlarıyla başlayan bir tablo kullan. Örn. `15.06.2026;Migros;850,25`.
+Önizlemede satırları düzenleyebilir, seçebilir ve olası tekrarları kontrol edebilirsin.
+Yalnızca TL ve tek çekim giderler içindir; iade, borç ödemesi ve taksitleri ayrı ele al.
+Dosya tarayıcıda okunur, bir sunucuya gönderilmez.
+
 **Para akışı diyagramı**
 Gelirinden başlayıp kategorilere dağılan bir Sankey diyagramı. Çizgi kalınlığı harcanan
 tutarı temsil eder; bir kategoriye dokununca toplam tutarı, oranı, işlem sayısı ve en
@@ -53,7 +60,7 @@ yüksek harcamaları açılır. Alt kategori kırılımına geçilebilir.
 - 18.000 ₺'lik 9 taksitli alışveriş, satın alma ayına 18.000 ₺ olarak yazılmaz — her aya yalnızca **2.000 ₺** düşer
 - Henüz gelmemiş taksitler ayrı bir **"gelecek yükümlülük"** olarak takip edilir
 - Kredi kartı ekstresini ödemek **gider değildir**, borç kapatmadır — aynı harcama iki kez sayılmaz
-- Kart borcu, kalan taksit borcu ve kullanılabilir limit ayrı ayrı görünür
+- Kapanmış ekstre, açık dönem ve sonraki dönem taksitleri ayrı görünür. Ekstre hesabı kayıtlarına dayanır; tutarı bankanın ekstresiyle karşılaştır.
 
 **Sabit giderler**
 Kirayı, faturaları, abonelikleri bir kez tanımla; her ay otomatik işlensin. Bitiş tarihi
@@ -116,11 +123,12 @@ Sunucu yok, hesap yok, analitik yok. Bütün kayıtlar tarayıcının kendi depo
 verilerini göremez.
 
 Bunun bedeli: tarayıcı verileri temizlenirse kayıtlar da gider. Profil › Veri bölümünden
-JSON olarak yedek alıp başka bir cihaza taşıyabilirsin.
+Profil → Veri → **Yedek indir (JSON)** ile dosya olarak yedek al. Aynı bölümden
+dosyayı seçerek veya eski JSON metnini yapıştırarak, içeriği kontrol edip onayladıktan sonra geri yükleyebilirsin.
 
 ## Teknik
 
-Tek bir `index.html` dosyası — 130 KB, sıfır bağımlılık. Framework yok, build adımı yok,
+Uygulama tek bir `index.html` dosyasında ve çalışma zamanında sıfır bağımlılıkla çalışır. Framework yok, build adımı yok,
 paket yöneticisi yok. Sankey diyagramı dahil bütün grafikler elle üretilen SVG.
 
 | Dosya | |
@@ -150,10 +158,14 @@ const CACHE = 'akis-v1';   // → 'akis-v2'
 
 Aksi halde bazı kullanıcılarda eski sürüm önbellekte kalabilir.
 
+## Testler
+
+`node --test test/*.test.cjs` ile ekstre, toplu giriş ve yedekleme kontrollerini çalıştır.
+
 ## Yol haritası
 
 - [x] Devam eden taksitleri geçmişten devralma
-- [ ] CSV / banka ekstresi içe aktarma — geçmiş ayların harcamalarını toplu yükleme
+- [x] CSV/TSV ile tek çekim harcamaları önizleyerek toplu ekleme
 - [ ] Fiş fotoğrafından otomatik işlem oluşturma (işletme, tarih, tutar, ürünler)
 - [ ] Birikim hedefleri
 - [ ] Çoklu para birimi

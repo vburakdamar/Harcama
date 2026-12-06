@@ -1,6 +1,6 @@
 /* Akış — offline çalışması için basit service worker.
    Yeni sürüm yayınlarken CACHE adındaki sürüm numarasını artır. */
-const CACHE = 'akis-v4';
+const CACHE = 'akis-v5';
 const ASSETS = [
   './',
   './index.html',
